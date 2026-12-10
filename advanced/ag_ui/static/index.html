@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AG-UI · Real-Time Multi-Agent Investigation & Chat</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --card: #0b1220;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #3b82f6;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 12px 20px;
+    background: #0b1120;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 16px;
+  }
+  .controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  select, input, button {
+    font: inherit;
+    font-size: 13px;
+    padding: 7px 11px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+  }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .workspace {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 14px;
+    padding: 14px;
+    overflow: hidden;
+  }
+  .pane {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .pane-header {
+    padding: 11px 15px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .pane-header h2 {
+    margin: 0;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #cbd5e1;
+  }
+  .pane-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+  }
+  .pill {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #334155;
+    color: #e2e8f0;
+  }
+  .pill.running { background: #1d4ed8; color: #fff; }
+  .pill.done { background: #15803d; color: #fff; }
+  .pill.warn { background: #b45309; color: #fff; }
+  .pill.error { background: #b91c1c; color: #fff; }
+  .section-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 12px 0 6px 0;
+    letter-spacing: 0.05em;
+  }
+  .event-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 11px;
+    margin-bottom: 8px;
+    font-size: 12.5px;
+  }
+  .event-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+  }
+  .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    color: #93c5fd;
+    word-break: break-all;
+  }
+  .summary-box {
+    background: #0f2942;
+    border: 1px solid #1d4ed8;
+    border-radius: 9px;
+    padding: 11px 13px;
+    margin-bottom: 12px;
+    font-size: 13px;
+  }
+  .chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .bubble {
+    max-width: 88%;
+    padding: 10px 13px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .bubble.user {
+    align-self: flex-end;
+    background: var(--accent);
+    color: #fff;
+  }
+  .bubble.assistant {
+    align-self: flex-start;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .chips {
+    padding: 8px 14px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chip {
+    font-size: 11.5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: #0f172a;
+    border: 1px solid var(--border);
+    color: #cbd5e1;
+    cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); color: #fff; }
+  .chat-form {
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 8px;
+  }
+  .chat-form input { flex: 1; background: var(--card); }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>AG-UI · Real-Time Multi-Agent Investigation & Chat</h1>
+      <div style="font-size: 11.5px; color: #94a3b8;">
+        Thread ID: <span class="mono" id="thread-label"></span>
+      </div>
+    </div>
+    <div class="controls">
+      <select id="case-select" aria-label="Chọn case_id"></select>
+      <input id="case-input" type="text" placeholder="Hoặc gõ case_id (VD: L3A_MOCK_021)" style="width: 210px;" />
+      <button id="run-btn" class="primary" type="button">Chạy Điều Tra (SSE)</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <section class="pane">
+      <div class="pane-header">
+        <h2>1. Timeline Điều Tra (STEP_* · TOOL_CALL_* · STATE_DELTA)</h2>
+        <div style="display: flex; gap: 6px; align-items: center;">
+          <span class="pill" id="retry-badge">retries: 0</span>
+          <span class="pill" id="status-badge">idle</span>
+        </div>
+      </div>
+      <div class="pane-body" id="timeline-pane">
+        <div id="output-summary"></div>
+        <div class="section-label">MCP Tool Calls (TOOL_CALL_START → ARGS → END → RESULT)</div>
+        <div id="tool-calls-box"></div>
+        <div class="section-label">Agent Steps & Trace State (/timeline via JSON Patch)</div>
+        <div id="steps-box"></div>
+      </div>
+    </section>
+
+    <section class="pane">
+      <div class="pane-header">
+        <h2>2. Chat Hỏi Tiếp Trên Output Đã Có</h2>
+        <span class="pill" id="active-case-pill">chưa có case</span>
+      </div>
+      <div class="chat-messages" id="chat-box"></div>
+      <div class="chips">
+        <button type="button" class="chip" data-q="Hoàn bao nhiêu tiền BRL?">Hoàn bao nhiêu tiền?</button>
+        <button type="button" class="chip" data-q="Ai chịu trách nhiệm chính?">Ai chịu trách nhiệm?</button>
+        <button type="button" class="chip" data-q="Bằng chứng nào được trích dẫn?">Bằng chứng nào?</button>
+        <button type="button" class="chip" data-q="Có xung đột nguồn dữ liệu không?">Có xung đột dữ liệu không?</button>
+      </div>
+      <form class="chat-form" id="chat-form">
+        <input id="chat-input" type="text" placeholder="Hỏi tiếp về kết quả điều tra của case..." />
+        <button id="send-btn" class="primary" type="submit">Gửi</button>
+      </form>
+    </section>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  var threadId = "thread_" + Math.random().toString(36).slice(2, 10);
+  document.getElementById("thread-label").textContent = threadId;
+
+  var appState = { status: "idle", timeline: [], retry_events: [], retries: 0, output: null };
+  var toolCalls = {};
+  var toolOrder = [];
+  var stepStatus = {};
+  var chatHistory = [];
+  var messageBubbles = {};
+
+  function clearNode(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+
+  // Minimal RFC 6902 JSON Patch applier for STATE_DELTA
+  function applyJsonPatch(target, ops) {
+    (ops || []).forEach(function (patch) {
+      var parts = (patch.path || "").split("/").slice(1);
+      if (parts.length === 0) return;
+      var cur = target;
+      for (var i = 0; i < parts.length - 1; i++) {
+        cur = cur[parts[i]];
+      }
+      var last = parts[parts.length - 1];
+      if (patch.op === "add") {
+        if (Array.isArray(cur) && last === "-") {
+          cur.push(patch.value);
+        } else {
+          cur[last] = patch.value;
+        }
+      } else if (patch.op === "replace") {
+        cur[last] = patch.value;
+      }
+    });
+  }
+
+  function renderTimeline() {
+    var statusBadge = document.getElementById("status-badge");
+    statusBadge.textContent = appState.status || "idle";
+    statusBadge.className = "pill " + (appState.status || "");
+
+    var totalRetries = appState.retries || (appState.retry_events ? appState.retry_events.length : 0);
+    var retryBadge = document.getElementById("retry-badge");
+    retryBadge.textContent = "retries: " + totalRetries;
+    retryBadge.className = totalRetries > 0 ? "pill warn" : "pill";
+
+    var sumBox = document.getElementById("output-summary");
+    clearNode(sumBox);
+    if (appState.output) {
+      var out = appState.output;
+      var card = el("div", "summary-box");
+      card.appendChild(
+        el(
+          "div",
+          "event-top",
+          out.case_id +
+            " → " +
+            out.assessment.primary_issue +
+            " (" +
+            out.assessment.case_status +
+            ", conf=" +
+            out.assessment.confidence +
+            ")"
+        )
+      );
+      card.appendChild(
+        el(
+          "div",
+          "",
+          "Refund: " +
+            out.financial_resolution.recommended_refund_brl +
+            " BRL · Refs: " +
+            out.evidence_refs.length +
+            " · Conflicts: " +
+            out.data_conflicts.length
+        )
+      );
+      sumBox.appendChild(card);
+      document.getElementById("active-case-pill").textContent = out.case_id;
+    }
+
+    var tcBox = document.getElementById("tool-calls-box");
+    clearNode(tcBox);
+    toolOrder.forEach(function (id) {
+      var tc = toolCalls[id];
+      var card = el("div", "event-card");
+      var top = el("div", "event-top");
+      top.appendChild(el("span", "", tc.name + " (" + tc.phase + ")"));
+      if (tc.result && tc.result.retries > 0) {
+        top.appendChild(el("span", "pill warn", "retried ×" + tc.result.retries));
+      } else if (tc.result) {
+        top.appendChild(el("span", "pill done", tc.result.domain || "ok"));
+      }
+      card.appendChild(top);
+      if (tc.args) {
+        card.appendChild(el("div", "mono", "args: " + tc.args));
+      }
+      if (tc.result) {
+        card.appendChild(
+          el(
+            "div",
+            "mono",
+            "result: ref=" +
+              (tc.result.evidence_ref || "-") +
+              " · found=" +
+              tc.result.found +
+              " · retries=" +
+              tc.result.retries
+          )
+        );
+      }
+      tcBox.appendChild(card);
+    });
+
+    var stBox = document.getElementById("steps-box");
+    clearNode(stBox);
+    (appState.retry_events || []).forEach(function (re) {
+      var rCard = el("div", "event-card");
+      var rTop = el("div", "event-top");
+      rTop.appendChild(el("span", "", "Transient Fault Intercepted: " + re.tool));
+      rTop.appendChild(el("span", "pill warn", "attempt #" + re.attempt + " (" + re.error + ")"));
+      rCard.appendChild(rTop);
+      stBox.appendChild(rCard);
+    });
+    (appState.timeline || []).forEach(function (ev, idx) {
+      var card = el("div", "event-card");
+      var top = el("div", "event-top");
+      top.appendChild(el("span", "", (idx + 1) + ". [" + ev.actor + "] " + ev.event_type));
+      var stepKey = (ev.target || ev.actor) + ":" + (ev.decision_code || "");
+      if (stepStatus[stepKey]) {
+        top.appendChild(el("span", "pill", "step: " + stepStatus[stepKey]));
+      }
+      card.appendChild(top);
+      var details = [];
+      if (ev.target) details.push("target=" + ev.target);
+      if (ev.tool_name) details.push("tool=" + ev.tool_name);
+      if (ev.decision_code) details.push("code=" + ev.decision_code);
+      if (ev.evidence_refs && ev.evidence_refs.length) {
+        details.push("refs=" + ev.evidence_refs.join(","));
+      }
+      if (details.length) {
+        card.appendChild(el("div", "mono", details.join(" · ")));
+      }
+      stBox.appendChild(card);
+    });
+  }
+
+  function appendBubble(role, text, msgId) {
+    var box = document.getElementById("chat-box");
+    var b = el("div", "bubble " + role, text);
+    box.appendChild(b);
+    if (msgId) messageBubbles[msgId] = b;
+    box.scrollTop = box.scrollHeight;
+    return b;
+  }
+
+  function handleAguiEvent(ev) {
+    if (!ev || !ev.type) return;
+    switch (ev.type) {
+      case "STATE_SNAPSHOT":
+        appState = ev.snapshot || {};
+        renderTimeline();
+        break;
+      case "STATE_DELTA":
+        applyJsonPatch(appState, ev.delta || []);
+        renderTimeline();
+        break;
+      case "STEP_STARTED":
+        stepStatus[ev.stepName] = "running";
+        renderTimeline();
+        break;
+      case "STEP_FINISHED":
+        stepStatus[ev.stepName] = "finished";
+        renderTimeline();
+        break;
+      case "TOOL_CALL_START":
+        toolCalls[ev.toolCallId] = { name: ev.toolCallName, phase: "START", args: "", result: null };
+        toolOrder.push(ev.toolCallId);
+        renderTimeline();
+        break;
+      case "TOOL_CALL_ARGS":
+        if (toolCalls[ev.toolCallId]) {
+          toolCalls[ev.toolCallId].args += ev.delta || "";
+          toolCalls[ev.toolCallId].phase = "ARGS";
+          renderTimeline();
+        }
+        break;
+      case "TOOL_CALL_END":
+        if (toolCalls[ev.toolCallId]) {
+          toolCalls[ev.toolCallId].phase = "END";
+          renderTimeline();
+        }
+        break;
+      case "TOOL_CALL_RESULT":
+        if (toolCalls[ev.toolCallId]) {
+          toolCalls[ev.toolCallId].phase = "RESULT";
+          try {
+            toolCalls[ev.toolCallId].result = JSON.parse(ev.content || "{}");
+          } catch (_e) {
+            toolCalls[ev.toolCallId].result = { evidence_ref: ev.content };
+          }
+          renderTimeline();
+        }
+        break;
+      case "TEXT_MESSAGE_START":
+        appendBubble("assistant", "", ev.messageId);
+        break;
+      case "TEXT_MESSAGE_CONTENT":
+        if (messageBubbles[ev.messageId]) {
+          messageBubbles[ev.messageId].textContent += ev.delta || "";
+          var chatBox = document.getElementById("chat-box");
+          chatBox.scrollTop = chatBox.scrollHeight;
+        }
+        break;
+      case "TEXT_MESSAGE_END":
+        if (messageBubbles[ev.messageId]) {
+          chatHistory.push({
+            id: ev.messageId,
+            role: "assistant",
+            content: messageBubbles[ev.messageId].textContent
+          });
+        }
+        break;
+      case "RUN_ERROR":
+        appState.status = "error";
+        renderTimeline();
+        appendBubble("assistant", "RUN_ERROR: " + (ev.message || "Unknown error"));
+        break;
+    }
+  }
+
+  async function streamAguiRequest(payload) {
+    var resp = await fetch("/agui", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    var reader = resp.body.getReader();
+    var decoder = new TextDecoder("utf-8");
+    var buffer = "";
+    while (true) {
+      var chunk = await reader.read();
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      var parts = buffer.split("\n\n");
+      buffer = parts.pop() || "";
+      for (var i = 0; i < parts.length; i++) {
+        var lines = parts[i].split("\n");
+        for (var j = 0; j < lines.length; j++) {
+          var line = lines[j];
+          if (line.indexOf("data:") === 0) {
+            var rawJson = line.slice(5).trim();
+            if (rawJson) {
+              handleAguiEvent(JSON.parse(rawJson));
+            }
+          }
+        }
+      }
+    }
+  }
+
+  async function startInvestigation() {
+    var typed = document.getElementById("case-input").value.trim();
+    var selected = document.getElementById("case-select").value;
+    var caseId = typed || selected;
+    if (!caseId) return;
+
+    toolCalls = {};
+    toolOrder = [];
+    stepStatus = {};
+    appState = { status: "running", timeline: [], retry_events: [], retries: 0, output: null };
+    renderTimeline();
+    document.getElementById("run-btn").disabled = true;
+    appendBubble("user", "Điều tra case " + caseId);
+
+    var userMsg = { id: "u_" + Date.now(), role: "user", content: "Điều tra " + caseId };
+    chatHistory.push(userMsg);
+
+    try {
+      await streamAguiRequest({
+        threadId: threadId,
+        runId: "run_" + Date.now(),
+        state: {},
+        messages: chatHistory,
+        tools: [],
+        context: [],
+        forwardedProps: { case_id: caseId }
+      });
+    } finally {
+      document.getElementById("run-btn").disabled = false;
+    }
+  }
+
+  async function sendChatQuestion(question) {
+    if (!question) return;
+    appendBubble("user", question);
+    var userMsg = { id: "u_" + Date.now(), role: "user", content: question };
+    chatHistory.push(userMsg);
+    document.getElementById("send-btn").disabled = true;
+    try {
+      await streamAguiRequest({
+        threadId: threadId,
+        runId: "run_" + Date.now(),
+        state: {},
+        messages: chatHistory,
+        tools: [],
+        context: [],
+        forwardedProps: {}
+      });
+    } finally {
+      document.getElementById("send-btn").disabled = false;
+    }
+  }
+
+  document.getElementById("run-btn").addEventListener("click", startInvestigation);
+  document.getElementById("chat-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var inp = document.getElementById("chat-input");
+    var q = inp.value.trim();
+    if (!q) return;
+    inp.value = "";
+    sendChatQuestion(q);
+  });
+  document.querySelectorAll(".chip").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      sendChatQuestion(btn.getAttribute("data-q"));
+    });
+  });
+
+  fetch("/api/cases")
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      var sel = document.getElementById("case-select");
+      (data.case_ids || []).forEach(function (cid) {
+        var opt = document.createElement("option");
+        opt.value = cid;
+        opt.textContent = cid;
+        if (cid === "L3A_MOCK_021") opt.selected = true;
+        sel.appendChild(opt);
+      });
+      if (window.location.search.indexOf("demo=1") !== -1) {
+        (async function () {
+          var candidates = [
+            "L3A_MOCK_021", "L3A_MOCK_022", "L3A_MOCK_046",
+            "L3A_MOCK_063", "L3A_MOCK_092", "L3A_MOCK_094",
+            "L3A_MOCK_015", "L3A_MOCK_020", "L3A_MOCK_021"
+          ];
+          for (var i = 0; i < candidates.length; i++) {
+            document.getElementById("case-input").value = candidates[i];
+            await startInvestigation();
+            if ((appState.retries || 0) >= 1) break;
+          }
+          await sendChatQuestion("Hoàn bao nhiêu tiền BRL?");
+          await sendChatQuestion("Ai chịu trách nhiệm chính?");
+          await sendChatQuestion("Có xung đột nguồn dữ liệu không?");
+        })();
+      }
+    });
+})();
+</script>
+</body>
+</html>
